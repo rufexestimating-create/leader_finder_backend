@@ -12,7 +12,7 @@ from urllib.parse import quote_plus, urljoin
 
 import httpx
 
-from app.services.lead_finder import flaresolverr, website
+from app.services.lead_finder import camofox, flaresolverr, website
 
 log = logging.getLogger("uvicorn.error")
 
@@ -57,7 +57,7 @@ def _open(client: httpx.Client, url: str) -> str | None:
             return res.text
     except httpx.HTTPError:
         pass
-    got = flaresolverr.get(url)
+    got = camofox.get(url) or flaresolverr.get(url)
     return got[1] if got else None
 
 

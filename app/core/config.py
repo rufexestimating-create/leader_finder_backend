@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     # Losing it makes the saved keys unreadable: users would add them again.
     KEYS_ENCRYPTION_KEY: str = ""
 
+    # Camofox anti-detect browser (self-hosted, port 9377): primary fallback for bot-protected pages
+    CAMOFOX_URL: str = "http://127.0.0.1:9377"
+
     # FlareSolverr (self-hosted, opens pages behind "checking your browser" screens); empty switches it off
     FLARESOLVERR_URL: str = "http://127.0.0.1:8191/v1"
 

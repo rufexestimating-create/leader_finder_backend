@@ -9,7 +9,7 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 
-from app.services.lead_finder import flaresolverr, website
+from app.services.lead_finder import camofox, flaresolverr, website
 
 log = logging.getLogger("uvicorn.error")
 
@@ -119,6 +119,12 @@ class Fetcher:
             if code == 200 and not blocked(html):
                 return final, html
             if code in (403, 503) or (code == 200 and blocked(html)):
+                # Try camofox first (anti-detect Firefox, bypasses Cloudflare better)
+                got = camofox.get(url)
+                if got and not blocked(got[1]):
+                    safe_url(got[0])
+                    return got
+                # Fall back to FlareSolverr if camofox is off or failed
                 got = flaresolverr.get(url)
                 if got and not blocked(got[1]):
                     safe_url(got[0])

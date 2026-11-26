@@ -788,10 +788,11 @@ def _send_one(run: dict) -> int | None:
         _add_log(counts, f"Skipped {contact['email']}: already emailed before")
         return _save(rid, {"processed": processed, "counts": counts})
 
-    # With enrichment it is "Your email" with the person's personal line; bulk, the message written for this run;
+    # With enrichment it is the message written for this run (else "Your email") with the person's personal line; bulk, the message written for this run;
     # without enrichment, the message written for this run or else the agent message
     mode = run.get("mode")
-    subject, body = (mailbox.render(settings, company, contact) if mode == "smart"
+    written = {k: v for k in ("subject", "message") if (v := (run.get("filters") or {}).get(k, "").strip())}
+    subject, body = (mailbox.render({**settings, **written}, company, contact) if mode == "smart"
                      else render_bulk(run["filters"], company, contact) if mode == "bulk"
                      else render(settings, company, contact, run.get("filters")))
     if test:
