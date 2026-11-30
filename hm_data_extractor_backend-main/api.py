@@ -39,6 +39,7 @@ app.add_middleware(
         "http://localhost:3000", "http://127.0.0.1:3000",
         "http://localhost:3001", "http://127.0.0.1:3001",
         "http://187.124.96.140:8090", "http://187.124.96.140:3001",
+        "https://leadfinder.187-124-96-140.sslip.io",
     ],
     allow_credentials=True,
     allow_methods=["*"],
