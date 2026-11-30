@@ -22,7 +22,7 @@ from app.services.lead_finder import news as news_mod
 from app.services.lead_finder import people as people_mod
 from app.services.lead_finder import writer as writer_mod
 from app.services.lead_finder import website
-from app.services.lead_finder.constants import ALWAYS_SKIP, STEP_IDS, country_code, roles_for, type_label
+from app.services.lead_finder.constants import ALWAYS_SKIP, STEP_IDS, country_code, roles_for, smart_template, type_label
 from app.services.lead_finder.personalize import pick_line
 from app.services.lead_finder.providers import Apollo, GooglePlacesAPI, Hunter, PDL, ProviderError, ReoonVerifier, Serper
 
@@ -190,6 +190,7 @@ def enrich(company: dict, settings: dict, tools: Tools, save: Callable[[dict], N
         found["technologies"] = list(dict.fromkeys([*(company.get("technologies") or []), *(cached.get("technologies") or [])]))
         sources.extend(cached.get("sources") or [])
         cached_line = next((c.get("personal_line") for c in cached.get("contacts") or [] if c.get("personal_line")), "")
+        cached_subject = next((c.get("ai_subject") for c in cached.get("contacts") or [] if c.get("ai_subject")), "")
         picked = (cached_line, 0) if cached_line else pick_line({**company, **found}, settings.get("templates") or [])
         contacts = []
         for c in cached.get("contacts") or []:
@@ -198,6 +199,7 @@ def enrich(company: dict, settings: dict, tools: Tools, save: Callable[[dict], N
                 "name": c["name"], "title": c.get("title"), "email": c.get("email"), "email_status": status,
                 "email_source": c.get("email_source"), "linkedin": c.get("linkedin"), "verified_at": c.get("verified_at"),
                 "personal_line": picked[0] if picked and status != "invalid" else "", "selected": status == "valid",
+                "ai_subject": cached_subject if cached_line and status != "invalid" else "",
             })
         steps.done("cache", f"Already looked into on {when}: reused, no credits spent")
         steps.skip_rest("cache", f"Reused from {when}")
@@ -369,17 +371,19 @@ def enrich(company: dict, settings: dict, tools: Tools, save: Callable[[dict], N
     steps.done("verify", note + (f". {verify_problem}" if verify_problem else ""))
 
     # ---------- 8. Personal line ----------
-    line, how, ai_problem = '', '', ''
+    line, ai_subject, how, ai_problem = '', '', '', ''
+    # The AI tailors this company's own template: its category message from Settings, else "Your email"
+    template = smart_template(settings, company)[1]
     if tools.writer:
-        written = tools.writer.write(writer_mod.build_facts(company, found, site.excerpts, news), settings.get('message') or '')
+        written = tools.writer.write(writer_mod.build_facts(company, found, site.excerpts, news), template)
         if written.line:
-            line, how = written.line, 'Written by the AI from: “' + written.evidence + '”'
+            line, ai_subject, how = written.line, written.subject, 'Written by the AI from: “' + written.evidence + '”'
         else:
             ai_problem = 'The AI wrote nothing: ' + written.reason + '. '
     if not line and tools.openai_writer:
-        written = tools.openai_writer.write(writer_mod.build_facts(company, found, site.excerpts, news), settings.get('message') or '')
+        written = tools.openai_writer.write(writer_mod.build_facts(company, found, site.excerpts, news), template)
         if written.line:
-            line, how = written.line, 'Written by OpenAI from: “' + written.evidence + '”'
+            line, ai_subject, how = written.line, written.subject, 'Written by OpenAI from: “' + written.evidence + '”'
         elif not ai_problem:
             ai_problem = 'OpenAI wrote nothing: ' + written.reason + '. '
     if not line:
@@ -398,5 +402,6 @@ def enrich(company: dict, settings: dict, tools: Tools, save: Callable[[dict], N
         "name": p["name"], "title": p.get("title") or None, "email": p.get("email"), "email_status": p["email_status"],
         "email_source": p.get("email_source") or None, "linkedin": p.get("linkedin"), "verified_at": p.get("verified_at"),
         "personal_line": line if p["email_status"] != "invalid" else "", "selected": p["email_status"] == "valid" or i == risky_pick,
+        "ai_subject": ai_subject if p["email_status"] != "invalid" else "",
     } for i, p in enumerate(chosen)]
     return finish(contacts)

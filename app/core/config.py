@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     # FlareSolverr (self-hosted, opens pages behind "checking your browser" screens); empty switches it off
     FLARESOLVERR_URL: str = "http://127.0.0.1:8191/v1"
 
+    # Elastic Email API key with "View only" (Activity) access: per-agent Delivered/Opened/Clicked/Bounced; empty = off
+    ELASTIC_STATS_KEY: str = ""
+
     SUPABASE_URL: str = ""
     SUPABASE_SERVICE_ROLE_KEY: str = ""
 

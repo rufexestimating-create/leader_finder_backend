@@ -15,6 +15,7 @@ from email.utils import formataddr, formatdate, make_msgid
 
 from app.db.supabase import get_supabase
 from app.services.lead_finder import keys
+from app.services.lead_finder.constants import smart_template
 
 TABLE = "prospect_mailboxes"
 TIMEOUT = 25
@@ -196,19 +197,38 @@ def check(mb: dict) -> keys.Check:
 
 # ---------- Writing and sending ----------
 
-def render(settings: dict, company: dict, contact: dict) -> tuple[str, str]:
-    """Subject and body exactly as the email preview shows them"""
+_LINE_TOKEN = re.compile(r"\{\{\s*personal_line\s*\}\}\n*")
+
+
+def with_line(message: str, line: str) -> str:
+    """Puts the AI's opening where the message has {{personal_line}}, else right after its greeting ("Hi John,")"""
+    if _LINE_TOKEN.search(message):
+        return _LINE_TOKEN.sub(lambda _: f"{line}\n\n" if line else "", message)
+    if not line:
+        return message
+    head, sep, rest = message.partition("\n\n")
+    if sep and len(head) <= 60 and (head.rstrip().endswith(",") or "{{greeting}}" in head):
+        return f"{head}\n\n{line}\n\n{rest}"
+    return f"{line}\n\n{message}"
+
+
+def render(settings: dict, company: dict, contact: dict, written: dict | None = None) -> tuple[str, str]:
+    """Subject and body exactly as the email preview shows them: the company's template (see smart_template), with the
+    AI's subject and opening for this company when it wrote them"""
     # A company address (info@) is greeted as the team, not by the company's first word
     first = (f"{company.get('name') or ''} team" if contact.get("title") == "Company email"
              else (contact.get("name") or "").split(" ")[0])
     line = (contact.get("personal_line") or "").strip()
+    subject, message = smart_template(settings, company, written)
+    subject = (contact.get("ai_subject") or "").strip() or subject
 
     def fill(text: str) -> str:
-        text = re.sub(r"\{\{\s*first_name\s*\}\}", lambda _: first, text)
-        text = re.sub(r"\{\{\s*company\s*\}\}", lambda _: company.get("name") or "", text)
-        return re.sub(r"\{\{\s*personal_line\s*\}\}\n*", lambda _: f"{line}\n\n" if line else "", text)
+        for key, value in (("greeting", f"Hi {first}," if first else "Hi there,"), ("first_name", first or "there"),
+                           ("company", company.get("name") or ""), ("city", company.get("city") or "")):
+            text = re.sub(r"\{\{\s*" + key + r"\s*\}\}", lambda _, v=value: v, text)
+        return text
 
-    return fill(settings.get("subject") or ""), fill(settings.get("message") or "").strip()
+    return fill(subject), fill(with_line(message, line)).strip()
 
 
 def build(mb: dict, to_email: str, to_name: str, subject: str, body: str) -> EmailMessage:

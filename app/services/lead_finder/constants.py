@@ -10,6 +10,12 @@ EMAIL_STATUSES = ("valid", "catch_all", "invalid", "unknown", "none")
 # id -> label, US industry codes (NAICS), job titles worth emailing (best first)
 COMPANY_TYPES: dict[str, dict] = {
     "gc": {"label": "General contractor", "naics": ["236"], "roles": ["Owner", "President", "Estimator", "Preconstruction Manager", "Project Manager"]},
+    "commercial_contractor": {"label": "Commercial contractor", "naics": ["236220"], "roles": ["Owner", "President", "Estimator", "Preconstruction Manager"]},
+    "residential_contractor": {"label": "Residential contractor", "naics": ["236118"], "roles": ["Owner", "President", "Project Manager"]},
+    "adu_builder": {"label": "ADU builder", "naics": ["236118"], "roles": ["Owner", "Founder", "Project Manager"]},
+    "pool_contractor": {"label": "Pool contractor", "naics": ["238990"], "roles": ["Owner", "President", "Sales Manager"]},
+    "landscape_contractor": {"label": "Landscape contractor", "naics": ["561730"], "roles": ["Owner", "President", "Design Manager"]},
+    "outdoor_contractor": {"label": "Outdoor contractor", "naics": ["238990"], "roles": ["Owner", "President", "Sales Manager"]},
     "sub": {"label": "Subcontractor", "naics": ["238"], "roles": ["Owner", "Estimator", "Operations Manager"]},
     "design_build": {"label": "Design-build firm", "naics": ["236"], "roles": ["Owner", "President", "Preconstruction Manager", "Design Director"]},
     "cm": {"label": "Construction manager", "naics": ["236"], "roles": ["President", "Preconstruction Manager", "Project Executive"]},
@@ -17,7 +23,9 @@ COMPANY_TYPES: dict[str, dict] = {
     "home_builder": {"label": "Home builder", "naics": ["236115", "236117"], "roles": ["Owner", "Sales Manager", "Construction Manager"]},
     "remodeler": {"label": "Remodeler", "naics": ["236118"], "roles": ["Owner", "Sales Manager", "Project Manager"]},
     "architect": {"label": "Architect", "naics": ["541310"], "roles": ["Principal", "Partner", "Project Architect"]},
+    "architectural_firm": {"label": "Architectural firm", "naics": ["541310"], "roles": ["Principal", "Partner", "Managing Director"]},
     "engineer": {"label": "Engineer", "naics": ["541330"], "roles": ["Principal", "Partner", "Project Engineer"]},
+    "structural_engineering": {"label": "Structural engineering firm", "naics": ["541330"], "roles": ["Principal", "Partner", "Structural Engineer"]},
     "interior": {"label": "Interior designer", "naics": ["541410"], "roles": ["Principal", "Founder", "Senior Designer"]},
     "supplier": {"label": "Supplier / manufacturer", "naics": [], "roles": ["Owner", "Sales Manager", "Business Development"]},
     "other": {"label": "Other", "naics": [], "roles": []},
@@ -44,6 +52,63 @@ TRADES: dict[str, tuple[str, str]] = {
     "solar": ("Solar", "238210"),
     "landscaping": ("Landscaping", "561730"),
 }
+
+# Message categories for "without enrichment": id -> label + name/domain keywords used to auto-detect a
+# scraped website's category, so each company gets its own category's message from Settings.
+# Order matters: more specific categories are checked first (structural before engineering, pool before builder).
+MESSAGE_CATEGORIES: dict[str, dict] = {
+    "structural_engineering": {"label": "Structural Engineering Firms", "keywords": ["structural eng", "structural"]},
+    "engineering_firm": {"label": "Engineering Firms", "keywords": ["engineering", "engineers", "engineer"]},
+    "architectural_firm": {"label": "Architectural Firms", "keywords": ["architectural"]},
+    "architect": {"label": "Architects", "keywords": ["architect"]},
+    "design_build": {"label": "Design-Build Firms", "keywords": ["design-build", "design build", "designbuild"]},
+    "adu_builder": {"label": "ADU Builders", "keywords": ["adu", "accessory dwelling", "granny flat", "casita"]},
+    "pool_contractor": {"label": "Pool Contractors", "keywords": ["pool", "spa"]},
+    "landscape_contractor": {"label": "Landscape Contractors", "keywords": ["landscape", "landscaping", "lawn", "nursery"]},
+    "outdoor_contractor": {"label": "Outdoor Contractors", "keywords": ["outdoor", "patio", "deck", "hardscape", "pergola", "fence"]},
+    "home_builder": {"label": "Home Builders", "keywords": ["home builder", "homebuilder", "custom home", "new home", "homes"]},
+    "commercial_contractor": {"label": "Commercial Contractors", "keywords": ["commercial"]},
+    "residential_contractor": {"label": "Residential Contractors", "keywords": ["residential"]},
+    "general_contractor": {"label": "General Contractors", "keywords": ["general contractor", "general construction", "builders", "building", "construction", "contractor", "contracting"]},
+}
+# Fallback when nothing matches
+DEFAULT_CATEGORY = "general_contractor"
+
+
+def detect_category(name: str | None, domain: str | None = None) -> str:
+    """Best-guess message category for a scraped company from its name (and domain). Falls back to general_contractor."""
+    hay = f"{name or ''} {domain or ''}".lower()
+    for cid, c in MESSAGE_CATEGORIES.items():
+        if any(kw in hay for kw in c["keywords"]):
+            return cid
+    return DEFAULT_CATEGORY
+
+
+# Form "Kind of company" (COMPANY_TYPES) -> message category, where they line up. Unmapped types fall to name detection.
+CATEGORY_FOR_TYPE = {
+    "gc": "general_contractor", "home_builder": "home_builder", "architect": "architect",
+    "design_build": "design_build", "engineer": "engineering_firm",
+    **{c: c for c in ("commercial_contractor", "residential_contractor", "adu_builder", "pool_contractor",
+                      "landscape_contractor", "outdoor_contractor", "architectural_firm", "structural_engineering")},
+}
+
+
+def category_for(company: dict) -> str:
+    """The message category to send a company: its selected type when that maps to one, else guessed from its name."""
+    ct = company.get("company_type")
+    return CATEGORY_FOR_TYPE.get(ct) if ct in CATEGORY_FOR_TYPE else detect_category(company.get("name"), company.get("domain"))
+
+
+def smart_template(settings: dict, company: dict, written: dict | None = None) -> tuple[str, str]:
+    """With enrichment, the subject and message the AI tailors for a company: the run's own message, else this company's
+    category message from Settings, else the "Your email" message."""
+    written = written or {}
+    cm = (settings.get("category_messages") or {}).get(category_for(company)) or {}
+    use_cat = bool((cm.get("message") or "").strip())
+    subject = (written.get("subject") or "").strip() or (use_cat and (cm.get("subject") or "").strip()) or settings.get("subject") or ""
+    message = (written.get("message") or "").strip() or (use_cat and cm["message"].strip()) or settings.get("message") or ""
+    return subject, message
+
 
 US_NAMES = {"united states", "united states of america", "usa", "us", "u.s.", "u.s.a."}
 # Two-letter codes for Serper's `gl` (which country's Google to search)
@@ -101,6 +166,9 @@ DEFAULT_SETTINGS = {
         "referral and creating new business opportunities for both of us.\n\nGary | Design Head\nCADTRI | (737) 237-2736"
     ),
     "emails_per_day": 30,
+    # "without enrichment" per-category messages: { category_id: {"subject": "...", "message": "..."} }.
+    # Empty by default; each category falls back to agent_subject / agent_message until the user writes one.
+    "category_messages": {},
     "tools": {"hunter": True, "serper": True, "verifier": True, "places": True, "ai": True,
               "apollo": True, "gplaces": True, "openai": True, "pdl": True},
 }

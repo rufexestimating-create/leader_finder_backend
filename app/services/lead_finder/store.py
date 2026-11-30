@@ -33,7 +33,7 @@ def get_settings(user_id: str) -> dict:
         row = rows[0]
         s["roles"].update({k: v for k, v in (row.get("roles") or {}).items() if isinstance(v, list)})
         s["tools"].update(row.get("tools") or {})
-        for key in ("skip_sites", "templates", "subject", "message", "daily_limit", "at_once", "emails_per_day"):
+        for key in ("skip_sites", "templates", "subject", "message", "daily_limit", "at_once", "emails_per_day", "category_messages"):
             if row.get(key) is not None:
                 s[key] = row[key]
         for key in ("agent_subject", "agent_message"):

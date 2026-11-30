@@ -6,7 +6,7 @@ from app.api.deps import get_current_user
 from app.core.config import settings
 from app.schemas.lead_finder import (AgentRunIn, ContactPatch, DirectoryCheckIn, KeyIn, MailboxIn, MailboxModeIn, RetryIn, SendSmtpIn,
                                      SettingsIn)
-from app.services.lead_finder import agent, keys, listings, mailbox, runner, store
+from app.services.lead_finder import agent, elastic, keys, listings, mailbox, runner, store
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
@@ -195,9 +195,11 @@ def check_directory(data: DirectoryCheckIn):
 @router.get("/agent/runs", summary="The latest agent runs, newest first; a queued one says its place in the queue")
 def list_agent_runs(limit: int = 20, user: dict = Depends(get_current_user)):
     runs = agent.list_runs(user["id"], max(1, min(limit, 50)))
+    mail = elastic.run_mail([r["id"] for r in runs])
     for r in runs:
         if r["status"] == "queued":
             r["queue_position"] = agent.queue_position(r["id"])
+        r["mail"] = mail.get(r["id"])
     return runs
 
 
@@ -208,6 +210,7 @@ def get_agent_run(run_id: str, user: dict = Depends(get_current_user)):
         raise _not_found("Run")
     if run["status"] == "queued":
         run["queue_position"] = agent.queue_position(run_id)
+    run["mail"] = elastic.run_mail([run_id]).get(run_id)
     return run
 
 

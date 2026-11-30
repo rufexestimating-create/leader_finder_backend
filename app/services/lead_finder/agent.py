@@ -40,7 +40,7 @@ from app.db.supabase import get_supabase
 from app.services.lead_finder import directories, gmaps, keys, listings, mailbox, mailcheck, osm, store, website
 from app.services.lead_finder.listings.profile import state_name
 from app.services.lead_finder.browser import Browser
-from app.services.lead_finder.constants import ALWAYS_SKIP, STEP_IDS, is_us, type_label
+from app.services.lead_finder.constants import ALWAYS_SKIP, STEP_IDS, category_for, is_us, type_label
 from app.services.lead_finder.providers import ProviderError, ReoonVerifier
 
 log = logging.getLogger("uvicorn.error")
@@ -263,6 +263,14 @@ _MORE_WORDS = {
                   "home improvement contractor", "general contractor"],
     "architect": ["architecture firm", "residential architect", "commercial architect", "architectural design"],
     "engineer": ["structural engineer", "civil engineering firm", "mep engineering firm", "engineering consultant"],
+    "commercial_contractor": ["commercial construction company", "commercial general contractor", "tenant improvement contractor"],
+    "residential_contractor": ["residential construction company", "home renovation contractor", "residential general contractor"],
+    "adu_builder": ["adu contractor", "accessory dwelling unit builder", "granny flat builder", "garage conversion contractor"],
+    "pool_contractor": ["pool builder", "swimming pool contractor", "pool construction company", "custom pool builder"],
+    "landscape_contractor": ["landscaping company", "landscape design build", "hardscape contractor", "landscape architect"],
+    "outdoor_contractor": ["patio contractor", "deck builder", "pergola builder", "outdoor kitchen contractor", "hardscape contractor"],
+    "architectural_firm": ["architecture firm", "architectural design firm", "commercial architecture firm"],
+    "structural_engineering": ["structural engineering firm", "structural engineer", "structural design consultant"],
     "interior": ["interior design firm", "interior decorator", "commercial interior design", "residential interior design"],
     "supplier": ["building materials supplier", "lumber yard", "construction supply", "tile supplier", "plumbing supply",
                  "electrical supply"],
@@ -677,8 +685,10 @@ def _search(row: dict) -> None:
 def render(settings: dict, company: dict, contact: dict, f: dict | None = None) -> tuple[str, str]:
     """The message written for this run (`f`, the run's filters) when it has one, else the agent message from Settings"""
     f = f or {}
-    subject = (f.get("subject") or "").strip() or settings.get("agent_subject") or ""
-    message = (f.get("message") or "").strip() or settings.get("agent_message") or ""
+    # Per-category message from Settings for this company's category, else the single agent message
+    cm = (settings.get("category_messages") or {}).get(category_for(company)) or {}
+    subject = (f.get("subject") or "").strip() or (cm.get("subject") or "").strip() or settings.get("agent_subject") or ""
+    message = (f.get("message") or "").strip() or (cm.get("message") or "").strip() or settings.get("agent_message") or ""
     first = contact["name"].split()[0] if contact.get("title") != "Company email" else ""
     greeting = f"Hi {first}," if first else f"Hi {company['name']} team,"
 
@@ -691,12 +701,18 @@ def render(settings: dict, company: dict, contact: dict, f: dict | None = None) 
     return fill(subject), fill(message).strip()
 
 
-def render_bulk(f: dict, company: dict, contact: dict) -> tuple[str, str]:
-    """The bulk message: "Hi John," when the list named the person, else "Hi there," """
+def render_bulk(settings: dict, f: dict, company: dict, contact: dict) -> tuple[str, str]:
+    """A recipient's bulk message: the run's own message when it has one, else this company's category message from
+    Settings (from its name/type), else the single agent message. "Hi John," when the list named the person, else "Hi there,"."""
     named = contact.get("name") and "@" not in contact["name"]
     first = contact["name"].split()[0] if named else ""
     # The company name is real only when the list gave one; otherwise it was made from the domain, email or name
     has_company = company.get("name") not in (company.get("domain"), contact.get("email"), contact.get("name"))
+    forced = (f.get("forced_category") or "").strip()
+    cat = forced if forced else category_for(company)
+    cm = (settings.get("category_messages") or {}).get(cat) or {}
+    subject = (f.get("subject") or "").strip() or (cm.get("subject") or "").strip() or settings.get("agent_subject") or ""
+    message = (f.get("message") or "").strip() or (cm.get("message") or "").strip() or settings.get("agent_message") or ""
 
     def fill(text: str) -> str:
         for key, value in (("greeting", f"Hi {first}," if first else "Hi there,"), ("first_name", first or "there"),
@@ -704,7 +720,7 @@ def render_bulk(f: dict, company: dict, contact: dict) -> tuple[str, str]:
             text = re.sub(r"\{\{\s*" + key + r"\s*\}\}", lambda _, v=value: v, text)
         return text
 
-    return fill(f.get("subject") or ""), fill(f.get("message") or "").strip()
+    return fill(subject), fill(message).strip()
 
 
 def _sent_today(user_id: str) -> int:
@@ -792,8 +808,8 @@ def _send_one(run: dict) -> int | None:
     # without enrichment, the message written for this run or else the agent message
     mode = run.get("mode")
     written = {k: v for k in ("subject", "message") if (v := (run.get("filters") or {}).get(k, "").strip())}
-    subject, body = (mailbox.render({**settings, **written}, company, contact) if mode == "smart"
-                     else render_bulk(run["filters"], company, contact) if mode == "bulk"
+    subject, body = (mailbox.render(settings, company, contact, written) if mode == "smart"
+                     else render_bulk(settings, run["filters"], company, contact) if mode == "bulk"
                      else render(settings, company, contact, run.get("filters")))
     if test:
         note = f"TEST MODE: with test mode off, this email goes to {contact['name']} <{contact['email']}>.\n\n"

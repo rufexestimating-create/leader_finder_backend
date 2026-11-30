@@ -12,7 +12,7 @@ import httpx
 
 from app.core.config import settings as app_settings
 from app.db.supabase import is_supabase_configured
-from app.services.lead_finder import agent, engine, keys, store, website
+from app.services.lead_finder import agent, elastic, engine, keys, store, website
 from app.services.lead_finder.providers import Apollo, GooglePlacesAPI, Hunter, PDL, ReoonVerifier, Serper
 from app.services.lead_finder.writer import Writer
 
@@ -109,6 +109,8 @@ def _log_once(message: str) -> None:
 
 
 AGENT_INTERVAL_SECONDS = 5
+# Elastic keeps its log only a short while: copy each sent email's result onto its contact this often
+MAIL_SYNC_SECONDS = 60
 
 
 async def agent_loop() -> None:
@@ -119,11 +121,18 @@ async def agent_loop() -> None:
         await asyncio.to_thread(agent.recover)
     except Exception as e:  # the table may not exist yet
         _log_once(f"agent: {type(e).__name__}: {e}")
+    last_mail_sync = 0.0
     while True:
         try:
             await asyncio.to_thread(agent.tick)
         except Exception as e:
             _log_once(f"agent: {type(e).__name__}: {e}")
+        if time.monotonic() - last_mail_sync > MAIL_SYNC_SECONDS:
+            last_mail_sync = time.monotonic()
+            try:
+                await asyncio.to_thread(elastic.sync)
+            except Exception as e:  # Elastic down, or migration 010 not run yet
+                _log_once(f"elastic: {type(e).__name__}: {e}")
         await asyncio.sleep(AGENT_INTERVAL_SECONDS)
 
 

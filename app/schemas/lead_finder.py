@@ -2,7 +2,7 @@ from typing import Annotated, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.services.lead_finder.constants import COMPANY_TYPES
+from app.services.lead_finder.constants import COMPANY_TYPES, MESSAGE_CATEGORIES
 
 Short = Annotated[str, Field(max_length=80)]
 
@@ -60,18 +60,29 @@ class AgentRunIn(BaseModel):
     recipients: list[RecipientIn] = Field(default_factory=list, max_length=1000)
     subject: str = Field("", max_length=200)
     message: str = Field("", max_length=5000)
+    # Directory extraction: no single message — each company gets its category's message from Settings.
+    by_category: bool = False
+    # Override auto-detect: all companies in this run use this category's message.
+    forced_category: str = Field("", max_length=50)
 
-    @field_validator("country", "state", "city", "directory_url")
+    @field_validator("country", "state", "city", "directory_url", "forced_category")
     @classmethod
     def trimmed(cls, v: str) -> str:
         return v.strip()
+
+    @field_validator("forced_category")
+    @classmethod
+    def known_forced_category(cls, v: str) -> str:
+        if v and v not in MESSAGE_CATEGORIES:
+            raise ValueError(f"unknown category: {v}")
+        return v
 
     @model_validator(mode="after")
     def what_the_mode_needs(self):
         if self.mode == "bulk":
             if not self.recipients:
                 raise ValueError("add at least one email")
-            if not self.subject.strip() or not self.message.strip():
+            if not self.by_category and (not self.subject.strip() or not self.message.strip()):
                 raise ValueError("write a subject and a message")
             self.source, self.directory_url = "maps", ""
         else:
@@ -127,6 +138,11 @@ class TemplateIn(BaseModel):
     enabled: bool = True
 
 
+class CategoryMessageIn(BaseModel):
+    subject: str = Field("", max_length=200)
+    message: str = Field("", max_length=5000)
+
+
 class SettingsIn(BaseModel):
     roles: dict[str, list[Short]] = Field(default_factory=dict)
     skip_sites: list[Annotated[str, Field(max_length=100)]] = Field(default_factory=list, max_length=100)
@@ -138,7 +154,16 @@ class SettingsIn(BaseModel):
     tools: dict[str, bool] = Field(default_factory=dict)
     agent_subject: str = Field("", max_length=200)
     agent_message: str = Field("", max_length=5000)
+    category_messages: dict[str, CategoryMessageIn] = Field(default_factory=dict)
     emails_per_day: int = Field(30, ge=1, le=200)
+
+    @field_validator("category_messages")
+    @classmethod
+    def known_categories(cls, v: dict) -> dict:
+        unknown = [k for k in v if k not in MESSAGE_CATEGORIES]
+        if unknown:
+            raise ValueError(f"unknown message categories: {', '.join(unknown)}")
+        return v
 
     @field_validator("roles")
     @classmethod

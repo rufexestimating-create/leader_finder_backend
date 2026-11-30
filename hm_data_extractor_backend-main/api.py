@@ -328,7 +328,7 @@ async def _run_extraction(job: Job, url: str, fast: bool, max_pages: int | None)
             deep_crawl = not fast
 
             # Step 1: Collect companies from list pages
-            _log("Step 1: Crawling directory pages...")
+            _log(f"Step 1: Crawling directory pages (page limit: {max_pages or 'all'})...")
             cards, chrome = await _pages_stage(fetcher, url, is_houzz, max_pages)
 
             if job.stop_event.is_set():
@@ -622,4 +622,4 @@ def _compute_stats():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+    uvicorn.run(app, host="127.0.0.1", port=8002)
