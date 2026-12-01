@@ -51,7 +51,7 @@ def sync() -> int:
         return 0
     since = datetime.now(timezone.utc) - timedelta(days=LOOKBACK_DAYS)
     db = get_supabase()
-    contacts = (db.table("prospect_contacts").select("id, email, mail_status").gte("sent_at", since.isoformat())
+    contacts = (db.table("prospect_contacts").select("id, email, sent_to, mail_status").gte("sent_at", since.isoformat())
                 .not_.is_("email", "null").limit(5000).execute().data)
     if not contacts:
         return 0
@@ -62,7 +62,9 @@ def sync() -> int:
             latest[row["to"].strip().lower()] = s
     changed = 0
     for c in contacts:
-        s = latest.get((c.get("email") or "").strip().lower())
+        # use sent_to (test mode address) when present, else the contact's real email
+        match_addr = (c.get("sent_to") or c.get("email") or "").strip().lower()
+        s = latest.get(match_addr)
         if s and s != c.get("mail_status"):
             db.table("prospect_contacts").update({"mail_status": s}).eq("id", c["id"]).execute()
             changed += 1

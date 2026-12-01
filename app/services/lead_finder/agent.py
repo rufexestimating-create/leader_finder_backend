@@ -848,11 +848,11 @@ def _send_one(run: dict) -> int | None:
         counts["sent"] = counts.get("sent", 0) + 1
         _add_log(counts, f"Test email for {company['name']} ({contact['email']}) sent to you" if test
                  else f"Sent to {contact['email']} ({company['name']})")
-        if not test:
-            stamp = store.now_iso()
-            store.update_contact(uid, contact["id"], {"sent_at": stamp, "approved_at": stamp, "send_error": None,
-                                                      "message_id": msg["Message-ID"]})
-            store.update_company(company["id"], {"status": "approved"})
+        stamp = store.now_iso()
+        extra = {"sent_to": mailbox.test_address(mb)} if test else {"sent_to": None}
+        store.update_contact(uid, contact["id"], {"sent_at": stamp, "approved_at": stamp, "send_error": None,
+                                                  "message_id": msg["Message-ID"], **extra})
+        store.update_company(company["id"], {"status": "approved"})
     left = len(todo) - 1
     set_send_note(f"{counts.get('sent', 0)} sent, {left} to go" + (" (test mode: all to you)" if test else ""))
     gap = random.randint(*(TEST_GAP if test else REAL_GAP))
