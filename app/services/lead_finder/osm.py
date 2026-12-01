@@ -30,6 +30,14 @@ _FILTERS = {
     "interior": ['nwr["shop"="interior_decoration"]', 'nwr["office"="interior_design"]', 'nwr["craft"="interior_decorator"]'],
     "developer": ['nwr["office"~"property_developer|property_management"]'],
     "supplier": ['nwr["shop"~"doityourself|hardware|trade|building_materials|tiles|flooring|doors|windows"]'],
+    "commercial_contractor": _BUILDERS,
+    "residential_contractor": _BUILDERS,
+    "adu_builder": _BUILDERS,
+    "pool_contractor": _BUILDERS + ['nwr["shop"="swimming_pool"]'],
+    "landscape_contractor": ['nwr["craft"="gardener"]', 'nwr["shop"="garden_centre"]', 'nwr["office"="landscaping"]'],
+    "outdoor_contractor": _BUILDERS + ['nwr["craft"="gardener"]'],
+    "architectural_firm": ['nwr["office"="architect"]'],
+    "structural_engineering": ['nwr["office"="engineer"]'],
 }
 
 

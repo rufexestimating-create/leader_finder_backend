@@ -363,6 +363,8 @@ def _bulk(row: dict) -> None:
                     reason = "its domain doesn't receive email"
                 elif _emailed_before(uid, e):
                     reason = "already emailed before"
+                elif _emailed_recently_anywhere(e):
+                    reason = "already contacted recently by another user"
                 elif verifier:
                     try:
                         status = verifier.verify(e)
@@ -734,6 +736,16 @@ def _emailed_before(user_id: str, email: str) -> bool:
                 .not_.is_("sent_at", "null").limit(1).execute().data)
 
 
+# Cross-user cooldown: don't burn a prospect by letting two tenants email them within this window
+_GLOBAL_COOLDOWN_DAYS = 30
+
+
+def _emailed_recently_anywhere(email: str) -> bool:
+    cutoff = (_now() - timedelta(days=_GLOBAL_COOLDOWN_DAYS)).isoformat()
+    return bool(_db().table(store.CONTACTS).select("id").eq("email", email)
+                .gte("sent_at", cutoff).limit(1).execute().data)
+
+
 def _bounces_since(mb: dict, since: datetime) -> int:
     try:
         with mailbox._imap(mb) as m:
@@ -802,6 +814,12 @@ def _send_one(run: dict) -> int | None:
         store.update_contact(uid, contact["id"], {"send_error": "Already emailed before"})
         counts["skipped"] = counts.get("skipped", 0) + 1
         _add_log(counts, f"Skipped {contact['email']}: already emailed before")
+        return _save(rid, {"processed": processed, "counts": counts})
+
+    if not test and _emailed_recently_anywhere(contact["email"]):
+        store.update_contact(uid, contact["id"], {"send_error": "Already contacted recently by another user"})
+        counts["skipped"] = counts.get("skipped", 0) + 1
+        _add_log(counts, f"Skipped {contact['email']}: already contacted recently by another user")
         return _save(rid, {"processed": processed, "counts": counts})
 
     # With enrichment it is the message written for this run (else "Your email") with the person's personal line; bulk, the message written for this run;

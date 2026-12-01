@@ -27,7 +27,11 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
 _BBB_TEXT = {"gc": "general contractor", "sub": "contractor", "design_build": "design build", "cm": "construction management",
              "developer": "real estate developer", "home_builder": "home builder", "remodeler": "remodeling",
              "architect": "architect", "engineer": "engineering", "interior": "interior designer",
-             "supplier": "building supplies"}
+             "supplier": "building supplies",
+             "commercial_contractor": "commercial contractor", "residential_contractor": "residential contractor",
+             "adu_builder": "adu contractor", "pool_contractor": "pool contractor",
+             "landscape_contractor": "landscaping", "outdoor_contractor": "outdoor contractor",
+             "architectural_firm": "architect", "structural_engineering": "structural engineer"}
 US_STATES = {
     "alabama": "AL", "alaska": "AK", "arizona": "AZ", "arkansas": "AR", "california": "CA", "colorado": "CO",
     "connecticut": "CT", "delaware": "DE", "district of columbia": "DC", "florida": "FL", "georgia": "GA", "hawaii": "HI",
