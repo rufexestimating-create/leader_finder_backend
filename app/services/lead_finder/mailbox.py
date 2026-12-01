@@ -12,10 +12,13 @@ import ssl
 import time
 from email.message import EmailMessage
 from email.utils import formataddr, formatdate, make_msgid
+from urllib.parse import quote
 
+from app.core.config import settings
 from app.db.supabase import get_supabase
 from app.services.lead_finder import keys
 from app.services.lead_finder.constants import smart_template
+from app.services.email_layout import text_to_html
 
 TABLE = "prospect_mailboxes"
 TIMEOUT = 25
@@ -231,7 +234,23 @@ def render(settings: dict, company: dict, contact: dict, written: dict | None = 
     return fill(subject), fill(with_line(message, line)).strip()
 
 
-def build(mb: dict, to_email: str, to_name: str, subject: str, body: str) -> EmailMessage:
+def _tracked_html(body: str, contact_id: str) -> str:
+    """HTML version of the email body with open pixel and link tracking."""
+    base = settings.TRACKING_BASE_URL.rstrip("/")
+    html = text_to_html(body)
+    # wrap every href with the click tracker
+    html = re.sub(
+        r'href="(https?://[^"]+)"',
+        lambda m: f'href="{base}/api/v1/track/click/{contact_id}?u={quote(m.group(1), safe="")}"',
+        html,
+    )
+    # append 1x1 open-tracking pixel
+    pixel = f'<img src="{base}/api/v1/track/open/{contact_id}" width="1" height="1" style="display:none" alt="">'
+    return html + pixel
+
+
+def build(mb: dict, to_email: str, to_name: str, subject: str, body: str,
+          contact_id: str = "") -> EmailMessage:
     msg = EmailMessage()
     msg["From"] = formataddr((mb.get("from_name") or "", mb["email"]))
     msg["To"] = formataddr((to_name, to_email))
@@ -239,6 +258,8 @@ def build(mb: dict, to_email: str, to_name: str, subject: str, body: str) -> Ema
     msg["Date"] = formatdate(usegmt=True)
     msg["Message-ID"] = make_msgid(domain=mb["email"].rsplit("@", 1)[-1])
     msg.set_content(body)
+    if contact_id and settings.TRACKING_BASE_URL:
+        msg.add_alternative(_tracked_html(body, contact_id), subtype="html")
     return msg
 
 

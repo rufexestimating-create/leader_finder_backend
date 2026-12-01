@@ -829,12 +829,13 @@ def _send_one(run: dict) -> int | None:
     subject, body = (mailbox.render(settings, company, contact, written) if mode == "smart"
                      else render_bulk(settings, run["filters"], company, contact) if mode == "bulk"
                      else render(settings, company, contact, run.get("filters")))
+    cid = contact["id"]
     if test:
         note = f"TEST MODE: with test mode off, this email goes to {contact['name']} <{contact['email']}>.\n\n"
-        msg = mailbox.build(mb, mailbox.test_address(mb), mb.get("from_name") or "", f"[Test] {subject}", note + body)
+        msg = mailbox.build(mb, mailbox.test_address(mb), mb.get("from_name") or "", f"[Test] {subject}", note + body, contact_id=cid)
     else:
         to_name = contact["name"] if contact.get("title") != "Company email" and "@" not in (contact.get("name") or "") else ""
-        msg = mailbox.build(mb, contact["email"], to_name, subject, body)
+        msg = mailbox.build(mb, contact["email"], to_name, subject, body, contact_id=cid)
     try:
         error = mailbox.send(mb, [msg], copy_to_sent=not test)[0]
     except mailbox.MailboxError as e:

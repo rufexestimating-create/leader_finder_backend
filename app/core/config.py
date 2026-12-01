@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     # Elastic Email API key with "View only" (Activity) access: per-agent Delivered/Opened/Clicked/Bounced; empty = off
     ELASTIC_STATS_KEY: str = ""
 
+    # Public base URL of this server (no trailing slash) — used to build open/click tracking URLs in emails
+    TRACKING_BASE_URL: str = ""
+
     SUPABASE_URL: str = ""
     SUPABASE_SERVICE_ROLE_KEY: str = ""
 
