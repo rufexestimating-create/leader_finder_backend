@@ -1,5 +1,8 @@
 """Lead Finder API. Companies are looked into in the background (services/lead_finder/runner.py); the dashboard
 polls GET /lead-finder/companies to watch the steps finish."""
+import csv
+import io
+
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.api.deps import get_current_user
@@ -212,6 +215,24 @@ def get_agent_run(run_id: str, user: dict = Depends(get_current_user)):
         run["queue_position"] = agent.queue_position(run_id)
     run["mail"] = elastic.run_mail([run_id]).get(run_id)
     return run
+
+
+@router.get("/agent/runs/{run_id}/unsent.csv", summary="Download the contacts this run found but didn't email (use them later)")
+def download_unsent(run_id: str, user: dict = Depends(get_current_user)):
+    run = agent.get(user["id"], run_id)
+    if not run:
+        raise _not_found("Run")
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["name", "email", "title", "company", "domain", "city", "state"])
+    for co in run.get("companies") or []:
+        for c in co.get("contacts") or []:
+            if c.get("email") and not c.get("sent_at"):
+                w.writerow([c.get("name") or "", c["email"], c.get("title") or "",
+                            co.get("name") or "", co.get("domain") or "",
+                            co.get("city") or "", co.get("state") or ""])
+    return Response(content=buf.getvalue(), media_type="text/csv",
+                    headers={"Content-Disposition": f'attachment; filename="agent-{run_id}-unsent.csv"'})
 
 
 @router.post("/agent/runs/{run_id}/stop", summary="Stop an agent run")

@@ -11,7 +11,8 @@ router = APIRouter()
 
 # 1×1 transparent GIF
 _PIXEL = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
-_PRIORITY = {"delivered": 1, "opened": 2, "clicked": 3}
+# bounced only outranks delivered: a real open before an NDR arrives still wins
+_PRIORITY = {"delivered": 1, "bounced": 2, "opened": 3, "clicked": 4}
 
 
 def _upgrade(contact_id: str, status: str) -> None:

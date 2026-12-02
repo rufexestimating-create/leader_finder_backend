@@ -746,15 +746,43 @@ def _emailed_recently_anywhere(email: str) -> bool:
                 .gte("sent_at", cutoff).limit(1).execute().data)
 
 
-def _bounces_since(mb: dict, since: datetime) -> int:
+_NDR_ADDR = re.compile(r"(?:Final|Original)-Recipient:[^;\n]*;\s*([^\s<>,;]+)", re.I)
+# Priority used to decide whether to overwrite an existing mail_status (keeps tracking.py as the source of truth)
+_MAIL_PRIORITY = {"delivered": 1, "bounced": 2, "opened": 3, "clicked": 4}
+
+
+def _bounces_since(mb: dict, since: datetime, uid: str | None = None) -> int:
+    """Count bounce NDRs in INBOX since `since`. When `uid` is given, also mark the failed recipients
+    as mail_status='bounced' so the dashboard shows them without needing Elastic."""
     try:
         with mailbox._imap(mb) as m:
             m.select("INBOX", readonly=True)
             day = since.strftime("%d-%b-%Y")
             total = 0
+            addrs: set[str] = set()
             for sender in ("mailer-daemon", "postmaster"):
                 _, data = m.search(None, "SINCE", day, "FROM", sender)
-                total += len(data[0].split()) if data and data[0] else 0
+                nums = data[0].split() if data and data[0] else []
+                total += len(nums)
+                if not uid:
+                    continue
+                for num in nums:
+                    try:
+                        _, raw = m.fetch(num, "(BODY.PEEK[])")
+                        body = raw[0][1] if raw and raw[0] else b""
+                        text = body.decode("utf-8", errors="replace") if isinstance(body, bytes) else ""
+                        for mt in _NDR_ADDR.finditer(text):
+                            addrs.add(mt.group(1).strip().lower().rstrip(".,;>"))
+                    except Exception:
+                        continue
+            if uid and addrs:
+                db = _db()
+                rows = (db.table(store.CONTACTS).select("id, mail_status").eq("user_id", uid)
+                        .in_("email", list(addrs)).execute().data) or []
+                for c in rows:
+                    cur = (c.get("mail_status") or "")
+                    if _MAIL_PRIORITY["bounced"] > _MAIL_PRIORITY.get(cur, 0):
+                        db.table(store.CONTACTS).update({"mail_status": "bounced"}).eq("id", c["id"]).execute()
             return total
     except Exception:
         return 0
@@ -800,6 +828,12 @@ def _send_one(run: dict) -> int | None:
     if not todo:
         sent = counts.get("sent", 0)
         return _finish(run, "done", f"{sent} email{'' if sent == 1 else 's'} sent{' (test mode: all to you)' if test else ''}")
+    # Per-run send cap: agent kept finding leads, but only the first N get emailed; the rest stay for CSV export.
+    email_limit = int((run.get("filters") or {}).get("email_limit") or 0)
+    if email_limit and counts.get("sent", 0) >= email_limit:
+        counts["remaining"] = len(todo)
+        _save(rid, {"counts": counts})
+        return _finish(run, "done", f"Send cap reached ({email_limit}); {len(todo)} unsent contact{'' if len(todo) == 1 else 's'} kept for CSV")
     company, contact = todo[0]
     processed.append(contact["id"])
 
@@ -851,8 +885,9 @@ def _send_one(run: dict) -> int | None:
                  else f"Sent to {contact['email']} ({company['name']})")
         stamp = store.now_iso()
         extra = {"sent_to": mailbox.test_address(mb)} if test else {"sent_to": None}
+        # mark delivered on SMTP success so the dashboard shows it immediately — tracking.py upgrades to opened/clicked when the pixel/redirect fires
         store.update_contact(uid, contact["id"], {"sent_at": stamp, "approved_at": stamp, "send_error": None,
-                                                  "message_id": msg["Message-ID"], **extra})
+                                                  "message_id": msg["Message-ID"], "mail_status": "delivered", **extra})
         store.update_company(company["id"], {"status": "approved"})
     left = len(todo) - 1
     set_send_note(f"{counts.get('sent', 0)} sent, {left} to go" + (" (test mode: all to you)" if test else ""))
@@ -861,7 +896,8 @@ def _send_one(run: dict) -> int | None:
 
     if not test and counts.get("sent", 0) % 5 == 0:
         started = datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
-        if _bounces_since(mb, started) >= BOUNCE_LIMIT:
+        # Pass uid so failed recipients get mail_status='bounced' at the same time as the stop check
+        if _bounces_since(mb, started, uid=uid) >= BOUNCE_LIMIT:
             _save(rid, patch)
             _finish({**run, "steps": steps}, "stopped", "Stopped: several emails bounced",
                     f"{BOUNCE_LIMIT} or more emails bounced, so the run stopped to protect your mailbox. Check your inbox.")

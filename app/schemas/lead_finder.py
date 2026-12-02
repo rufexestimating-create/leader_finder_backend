@@ -57,6 +57,8 @@ class AgentRunIn(BaseModel):
     city: str = Field("", max_length=80)
     company_type: str = ""
     limit: int = Field(20, ge=5, le=10000)
+    # How many real emails to send this run. 0 means no cap (send every usable address the agent finds).
+    email_limit: int = Field(0, ge=0, le=500)
     recipients: list[RecipientIn] = Field(default_factory=list, max_length=1000)
     subject: str = Field("", max_length=200)
     message: str = Field("", max_length=5000)
