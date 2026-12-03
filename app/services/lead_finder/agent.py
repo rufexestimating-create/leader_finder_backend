@@ -250,7 +250,11 @@ def _query(f: dict, word: str | None = None) -> str:
 # Other words people use for the same kind of company: each one is a separate Google Maps search (about 120 places each)
 _MORE_WORDS = {
     "gc": ["construction company", "building contractor", "commercial contractor", "residential contractor", "construction services",
-           "renovation contractor", "builders", "construction management company"],
+           "renovation contractor", "builders", "construction management company",
+           "home builder", "remodeling contractor", "home improvement contractor", "licensed contractor",
+           "custom home builder", "framing contractor", "masonry contractor", "concrete contractor",
+           "structural contractor", "interior contractor", "home renovation company", "construction firm",
+           "building company", "contracting company", "general contracting", "construction group"],
     "sub": ["electrical contractor", "plumbing contractor", "hvac contractor", "roofing contractor", "concrete contractor",
             "drywall contractor", "painting contractor", "flooring contractor"],
     "design_build": ["design build contractor", "design and build company", "architecture and construction", "custom home design build"],
@@ -277,10 +281,38 @@ _MORE_WORDS = {
 }
 
 
+# Metro-area cities to search when the limit exceeds what one city's queries can cover (~120 results each)
+_NEARBY = {
+    "phoenix": ["Scottsdale", "Mesa", "Tempe", "Chandler", "Gilbert", "Glendale", "Peoria", "Surprise", "Avondale", "Goodyear"],
+    "houston": ["Sugar Land", "Pearland", "Pasadena", "Katy", "The Woodlands", "Baytown", "League City", "Friendswood", "Conroe", "Cypress"],
+    "dallas": ["Fort Worth", "Arlington", "Plano", "Irving", "Garland", "Frisco", "McKinney", "Grand Prairie", "Denton", "Carrollton"],
+    "los angeles": ["Long Beach", "Glendale", "Burbank", "Pasadena", "Torrance", "El Monte", "Downey", "Inglewood", "West Covina", "Pomona"],
+    "chicago": ["Aurora", "Joliet", "Naperville", "Rockford", "Elgin", "Evanston", "Schaumburg", "Waukegan", "Cicero", "Bolingbrook"],
+    "san antonio": ["New Braunfels", "Schertz", "Converse", "Universal City", "Seguin", "Kyle", "Buda", "San Marcos"],
+    "austin": ["Round Rock", "Cedar Park", "Pflugerville", "Georgetown", "Kyle", "Buda", "Leander", "San Marcos"],
+    "denver": ["Aurora", "Lakewood", "Thornton", "Arvada", "Westminster", "Pueblo", "Centennial", "Boulder", "Highlands Ranch"],
+    "atlanta": ["Marietta", "Roswell", "Sandy Springs", "Johns Creek", "Alpharetta", "Smyrna", "Peachtree City", "Duluth"],
+    "miami": ["Fort Lauderdale", "Hialeah", "Hollywood", "Pompano Beach", "Coral Springs", "Pembroke Pines", "Miramar", "Deerfield Beach"],
+    "seattle": ["Bellevue", "Tacoma", "Kirkland", "Redmond", "Renton", "Everett", "Shoreline", "Kent", "Federal Way"],
+    "las vegas": ["Henderson", "North Las Vegas", "Summerlin", "Boulder City", "Pahrump", "Enterprise"],
+}
+
+
 def _queries(f: dict, limit: int) -> list[str]:
-    """One Google Maps search per ~100 companies wanted, each with a different word for the same kind of company"""
+    """One Google Maps search per ~100 companies wanted, each with a different word for the same kind of company.
+    For large limits, also searches nearby metro cities to go past the ~120-per-query Google Maps cap."""
     words = [None, *_MORE_WORDS.get(f.get("company_type") or "", [])]
-    return [_query(f, w) for w in words[: max(1, -(-limit // 100))]]
+    per_city = max(1, -(-limit // 100))
+    base = [_query(f, w) for w in words[:per_city]]
+    # When the limit exceeds what this city's word list can cover, add nearby metro cities
+    if limit > len(words) * 100 and f.get("city") and f.get("state"):
+        nearby = _NEARBY.get((f["city"] or "").lower(), [])
+        remaining = limit - len(words) * 100
+        per_nearby = max(1, -(-remaining // (100 * max(1, len(nearby)))))
+        for city in nearby:
+            city_f = {**f, "city": city}
+            base += [_query(city_f, w) for w in words[:per_nearby]]
+    return base
 
 
 def _lead_first(people: list[dict]) -> list[dict]:
