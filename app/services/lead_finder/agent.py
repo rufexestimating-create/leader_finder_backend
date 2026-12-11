@@ -105,6 +105,11 @@ def active_count(user_id: str) -> int:
     return res.count or 0
 
 
+def wake_waiting(user_id: str) -> None:
+    """Runs paused by the daily limit re-check it now (e.g. after the user raised it) instead of waiting for tomorrow"""
+    _db().table(RUNS).update({"next_send_at": _now().isoformat()}).eq("user_id", user_id).eq("status", "waiting").execute()
+
+
 def queue_position(run_id: str) -> int:
     """1 when this queued run is next to start finding companies"""
     queued = _db().table(RUNS).select("id").eq("status", "queued").order("created_at").execute().data

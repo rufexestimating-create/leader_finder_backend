@@ -110,6 +110,7 @@ def save_settings(data: SettingsIn, user: dict = Depends(get_current_user)):
     payload = data.model_dump()
     payload["templates"] = [t for t in payload["templates"] if t["text"].strip()]
     s = store.save_settings(user["id"], payload)
+    agent.wake_waiting(user["id"])
     return {**s, "tool_status": runner.tools_status(s, keys.load(user["id"]))}
 
 
