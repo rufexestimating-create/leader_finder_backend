@@ -51,6 +51,7 @@ class ExtractionRequest(BaseModel):
     url: str
     fast: bool = True
     max_pages: int | None = None
+    start_page: int | None = None
 
 
 class SignupRequest(BaseModel):
@@ -70,12 +71,16 @@ class Job:
         self.progress: float = 0
         self.status = "idle"
         self.stop_event: asyncio.Event | None = None
+        self.url = ""
+        self.pause_event: asyncio.Event | None = None
+        self.blocked = False
         self.batch_id = ""
         self.fast = True
 
 
 _jobs: dict[str, Job] = {}
 _job_ctx: ContextVar[Job] = ContextVar("job")
+
 
 # Embedded in Lead Finder: its own login gates access, so extraction runs as one shared job
 LOCAL = "leadfinder"
@@ -95,6 +100,15 @@ def _log(msg: str):
     J().logs.append(msg)
 
 
+async def _await_unpause():
+    """Block until the pause flag is cleared (or stop is signalled)."""
+    job = J()
+    while job.pause_event and job.pause_event.is_set():
+        if job.stop_event and job.stop_event.is_set():
+            return
+        await asyncio.sleep(0.3)
+
+
 def _backup_name(url: str) -> str:
     parsed = urlparse(url)
     site = parsed.netloc.replace("www.", "").split(".")[0]
@@ -109,7 +123,8 @@ def _backup_name(url: str) -> str:
 
 @app.post("/api/auth/signup")
 async def signup(req: SignupRequest, request: Request):
-    user_auth.check_signup_rate(request.client.host if request.client else "unknown")
+    ip = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "unknown")
+    user_auth.check_signup_rate(ip)
     user_auth.validate_signup(req.name, req.email, req.password)
     return {"message": "Validation passed"}
 
@@ -130,6 +145,8 @@ async def get_status():
         "log_count": len(job.logs),
         "result_count": len(job.results),
         "stats": job.stats,
+        "url": job.url,
+        "fast": job.fast,
     }
 
 
@@ -176,7 +193,7 @@ async def stream_progress(user: dict = Depends(current_user)):
                 last_log = len(job.logs)
                 last_progress = current_progress
 
-            if job.status in ("done", "stopped", "error"):
+            if job.status in ("done", "stopped", "error") and not (job.pause_event and job.pause_event.is_set()):
                 yield {
                     "event": "complete",
                     "data": json.dumps({
@@ -197,8 +214,14 @@ async def stream_progress(user: dict = Depends(current_user)):
 @app.post("/api/extract")
 async def start_extraction(req: ExtractionRequest):
     job = job_for(LOCAL)
-    if job.status == "running":
+    if job.status in ("running", "paused"):
         raise HTTPException(400, "Extraction already running")
+
+    start_page = req.start_page or 1
+    if start_page < 1:
+        start_page = 1
+    if req.max_pages and start_page > req.max_pages:
+        raise HTTPException(400, "Start page must be less than or equal to end page.")
 
     job.logs.clear()
     job.results.clear()
@@ -206,20 +229,49 @@ async def start_extraction(req: ExtractionRequest):
     job.progress = 0
     job.status = "running"
     job.stop_event = asyncio.Event()
+    job.pause_event = asyncio.Event()
+    job.blocked = False
     job.batch_id = supabase_db.generate_batch_id()
     job.fast = req.fast
+    job.url = req.url
 
-    asyncio.create_task(_run_extraction(job, req.url, req.fast, req.max_pages))
+    asyncio.create_task(_run_extraction(job, req.url, req.fast, req.max_pages, start_page))
     return {"message": "Extraction started", "url": req.url}
 
 
 @app.post("/api/stop")
 async def stop_extraction():
     job = job_for(LOCAL)
-    if job.stop_event and job.status == "running":
+    if job.stop_event and job.status in ("running", "paused"):
+        if job.pause_event and job.pause_event.is_set():
+            job.pause_event.clear()
         job.stop_event.set()
         return {"message": "Stop signal sent"}
     raise HTTPException(400, "No extraction running")
+
+
+@app.post("/api/pause")
+async def pause_extraction():
+    job = job_for(LOCAL)
+    if job.status == "running" and job.pause_event is not None:
+        job.pause_event.set()
+        job.status = "paused"
+        _job_ctx.set(job)
+        _log("Extraction paused")
+        return {"message": "Extraction paused"}
+    raise HTTPException(400, "No running extraction to pause")
+
+
+@app.post("/api/resume")
+async def resume_extraction():
+    job = job_for(LOCAL)
+    if job.status == "paused" and job.pause_event is not None:
+        job.pause_event.clear()
+        job.status = "running"
+        _job_ctx.set(job)
+        _log("Extraction resumed")
+        return {"message": "Extraction resumed"}
+    raise HTTPException(400, "No paused extraction to resume")
 
 
 # ── Saved data (always limited to the signed-in user) ──
@@ -312,10 +364,12 @@ def _norm_name(name: str) -> str:
     return "name:" + re.sub(r"[^a-z0-9]", "", (name or "").lower())
 
 
-async def _run_extraction(job: Job, url: str, fast: bool, max_pages: int | None):
+async def _run_extraction(job: Job, url: str, fast: bool, max_pages: int | None, start_page: int = 1):
     _job_ctx.set(job)
 
     _log(f"Target: {url}")
+    if start_page > 1:
+        _log(f"Collecting pages {start_page}" + (f" to {max_pages}" if max_pages else " onward"))
     if fast:
         _log("FAST MODE: Name, Website, Email, Phone, State")
     else:
@@ -329,16 +383,18 @@ async def _run_extraction(job: Job, url: str, fast: bool, max_pages: int | None)
             deep_crawl = not fast
 
             # Step 1: Collect companies from list pages
-            _log(f"Step 1: Crawling directory pages (page limit: {max_pages or 'all'})...")
-            cards, chrome = await _pages_stage(fetcher, url, is_houzz, max_pages)
+            _log("Step 1: Crawling directory pages...")
+            cards, chrome = await _pages_stage(fetcher, url, is_houzz, max_pages, start_page)
 
+            await _await_unpause()
             if job.stop_event.is_set():
                 job.status = "stopped"
                 _save_results(url)
                 return
 
             if not cards:
-                _log("No companies found on this page.")
+                if not job.blocked:
+                    _log("No companies found on this page.")
                 job.status = "error"
                 return
 
@@ -349,6 +405,7 @@ async def _run_extraction(job: Job, url: str, fast: bool, max_pages: int | None)
             _log(f"Step 2: Opening {len(cards)} company pages ({workers} at a time)...")
             await _profiles_stage(fetcher, cards, url, fast, chrome)
 
+            await _await_unpause()
             if job.stop_event.is_set():
                 job.status = "stopped"
                 _save_results(url)
@@ -371,6 +428,10 @@ async def _run_extraction(job: Job, url: str, fast: bool, max_pages: int | None)
                     await enrich_records_with_websites(
                         todo, concurrency=10, progress_callback=on_done,
                         browser_fetch=fetcher.fetch_browser)
+                    _drop_shared_emails()
+
+            # Deduplicate
+            _deduplicate()
 
             # Save
             _save_results(url)
@@ -388,16 +449,29 @@ async def _run_extraction(job: Job, url: str, fast: bool, max_pages: int | None)
         _save_results(url)
 
 
-async def _pages_stage(fetcher, url, is_houzz, max_pages):
+async def _pages_stage(fetcher, url, is_houzz, max_pages, start_page=1):
     job = J()
     cards = []
     chrome = set()
     seen_keys = set()
     seen_pages = set()
+    page_sigs: list[set] = []
+    dynamic_from = 0
     page_url = url
     page_num = 1
+    # Denominator for the (0-15%) "gathering pages" progress slice: the farthest page we
+    # expect to need (the page range's end, or the page we're catching up to), growing if
+    # we end up needing more pages than expected - so it keeps moving instead of pinning
+    # at the cap for a long catch-up (e.g. "From page 50") and looking stuck.
+    page_target = max(max_pages or 0, start_page, 10)
+
+    def _page_progress(num):
+        nonlocal page_target
+        page_target = max(page_target, num)
+        return min(15, 15 * num / page_target)
 
     while page_url and page_url not in seen_pages:
+        await _await_unpause()
         if job.stop_event and job.stop_event.is_set():
             break
         seen_pages.add(page_url)
@@ -407,7 +481,12 @@ async def _pages_stage(fetcher, url, is_houzz, max_pages):
         if not html and via == "http":
             html = await fetcher.fetch_browser(page_url)
         if not html:
-            _log(f"  Failed to load Page {page_num}")
+            if urlparse(page_url).netloc.lower() in fetcher.browser_hosts:
+                _log(f"  Page {page_num} is behind a bot check (\"Just a moment...\" / \"Verify you are human\"). "
+                     "This website blocks automatic tools, so it can't be extracted - open it manually or use another directory.")
+                job.blocked = True
+            else:
+                _log(f"  Failed to load Page {page_num} (the website didn't respond or the link is wrong)")
             break
 
         if is_houzz:
@@ -424,16 +503,29 @@ async def _pages_stage(fetcher, url, is_houzz, max_pages):
             chrome |= res["chrome_hosts"]
             page_cards = res["records"]
 
-        added = 0
-        for c in page_cards:
-            key = c["profile_url"] or ("name:" + (c.get("name") or "").lower())
-            if key not in seen_keys:
-                seen_keys.add(key)
-                cards.append(c)
-                added += 1
+        # A page that repeats an earlier one means the page link doesn't really move the
+        # list (the site pages by JavaScript and ignores the URL) - page by clicking instead.
+        sig = {c["profile_url"] or ("name:" + (c.get("name") or "").lower()) for c in page_cards}
+        repeated = bool(sig) and any(len(sig & old) >= 0.6 * len(sig) for old in page_sigs)
+        page_sigs.append(sig)
+        if repeated and not is_houzz:
+            _log(f"  Page {page_num} link repeats an earlier page - switching to clicking through pages in the browser...")
+            dynamic_from = page_num
+            break
 
-        _log(f"  Page {page_num}: {added} new companies (Total: {len(cards)})")
-        job.progress = min(15, 15 * page_num / max(max_pages or 10, 1))
+        added = 0
+        if page_num < start_page:
+            added = len(page_cards)
+            _log(f"  Page {page_num}: {added} companies (skipping to page {start_page})")
+        else:
+            for c in page_cards:
+                key = c["profile_url"] or ("name:" + (c.get("name") or "").lower())
+                if key not in seen_keys:
+                    seen_keys.add(key)
+                    cards.append(c)
+                    added += 1
+            _log(f"  Page {page_num}: {added} new companies (Total: {len(cards)})")
+        job.progress = _page_progress(page_num)
 
         if max_pages and page_num >= max_pages:
             _log(f"  Reached page limit ({max_pages})")
@@ -447,31 +539,51 @@ async def _pages_stage(fetcher, url, is_houzz, max_pages):
             next_url, how = sd.find_next_page(html, page_url, len(page_cards))
 
         go_dynamic = False
+        resume_from = page_num
         if not is_houzz and page_cards:
             if page_num == 2 and added == 0:
                 go_dynamic, next_url = True, None
-                start_page = page_num
+                resume_from = page_num
             elif not next_url:
                 total = sd.total_hint(html)
                 if how == "js" or sd.has_load_more(html) or (total and total > len(cards)):
                     go_dynamic = True
-                    start_page = page_num + 1
+                    resume_from = page_num + 1
             _log(f"  Pagination: next_url={bool(next_url)}, how='{how}', go_dynamic={go_dynamic}")
 
         if go_dynamic:
             _log("  Next pages load by clicking/scrolling - continuing in the browser...")
-            pages = fetcher.iter_dynamic_pages(url, start_page=start_page)
-            stale = 0
-            try:
-                async for num, dhtml in pages:
-                    if job.stop_event and job.stop_event.is_set():
-                        break
-                    if max_pages and num > max_pages:
-                        _log(f"  Reached page limit ({max_pages})")
-                        break
-                    dres = await asyncio.to_thread(sd.analyze_list, dhtml, url, chrome)
-                    chrome |= dres["chrome_hosts"]
-                    added = 0
+            dynamic_from = resume_from
+            break
+
+        if next_url and next_url not in seen_pages and (added or page_num == 1 or page_num < start_page):
+            page_url = next_url
+            page_num += 1
+            await asyncio.sleep(config.DELAY_BETWEEN_REQUESTS)
+        else:
+            _log(f"  Last page reached (Page {page_num})")
+            break
+
+    if dynamic_from and not (job.stop_event and job.stop_event.is_set()):
+        if dynamic_from < start_page:
+            _log(f"  Clicking through pages {dynamic_from}-{start_page - 1} to reach page {start_page}...")
+        pages = fetcher.iter_dynamic_pages(url, start_page=dynamic_from)
+        stale = 0
+        try:
+            async for num, dhtml in pages:
+                await _await_unpause()
+                if job.stop_event and job.stop_event.is_set():
+                    break
+                if max_pages and num > max_pages:
+                    _log(f"  Reached page limit ({max_pages})")
+                    break
+                dres = await asyncio.to_thread(sd.analyze_list, dhtml, url, chrome)
+                chrome |= dres["chrome_hosts"]
+                added = 0
+                if num < start_page:
+                    added = len(dres["records"])
+                    _log(f"  Page {num}: {added} companies (skipping to page {start_page})")
+                else:
                     for c in dres["records"]:
                         key = c["profile_url"] or ("name:" + (c.get("name") or "").lower())
                         if key not in seen_keys:
@@ -479,24 +591,15 @@ async def _pages_stage(fetcher, url, is_houzz, max_pages):
                             cards.append(c)
                             added += 1
                     _log(f"  Page {num}: {added} new companies (Total: {len(cards)})")
-                    job.progress = min(15, 15 * num / max(max_pages or 10, 1))
-                    stale = stale + 1 if added == 0 else 0
-                    if stale >= 3:
-                        _log("  3 stale pages in a row - stopping")
-                        break
-            except Exception as e:
-                _log(f"  Dynamic pagination error: {type(e).__name__}: {e}")
-            finally:
-                await pages.aclose()
-            break
-
-        if next_url and next_url not in seen_pages and (added or page_num == 1):
-            page_url = next_url
-            page_num += 1
-            await asyncio.sleep(config.DELAY_BETWEEN_REQUESTS)
-        else:
-            _log(f"  Last page reached (Page {page_num})")
-            break
+                job.progress = _page_progress(num)
+                stale = stale + 1 if (added == 0 and num >= start_page) else 0
+                if stale >= 3:
+                    _log("  3 stale pages in a row - stopping")
+                    break
+        except Exception as e:
+            _log(f"  Dynamic pagination error: {type(e).__name__}: {e}")
+        finally:
+            await pages.aclose()
 
     return cards, chrome
 
@@ -528,6 +631,7 @@ async def _profiles_stage(fetcher, cards, list_url, fast, chrome):
 
     async def work(c):
         nonlocal done_count
+        await _await_unpause()
         if job.stop_event and job.stop_event.is_set():
             return
         if not c["profile_url"]:
@@ -564,7 +668,59 @@ async def _profiles_stage(fetcher, cards, list_url, fast, chrome):
         job.progress = 15 + 55 * done_count / max(total, 1)
 
     if need:
-        await asyncio.gather(*(work(c) for c in need))
+        sem = asyncio.Semaphore(config.CONCURRENT_WORKERS)
+        async def limited(c):
+            async with sem:
+                await work(c)
+        await asyncio.gather(*(limited(c) for c in need))
+
+
+def _drop_shared_emails(min_hits: int = 3, min_total: int = 6):
+    """An address that turns up for several DIFFERENT companies in this run is a
+    shared widget/ad-network mailbox embedded site-wide (common when a site has no
+    email of its own and the crawler falls back to 'every address on the page') -
+    not any one business's real contact. A real mailbox essentially never belongs
+    to more than a couple of unrelated companies, so drop anything that repeats."""
+    job = J()
+    if len(job.results) < min_total:
+        return
+    freq = Counter()
+    for r in job.results:
+        for e in dict.fromkeys((r.get("emails") or [])):
+            freq[e.strip().lower()] += 1
+    shared = {e for e, n in freq.items() if n >= min_hits}
+    if not shared:
+        return
+    removed = 0
+    for r in job.results:
+        emails = r.get("emails") or []
+        kept = [e for e in emails if e.strip().lower() not in shared]
+        removed += len(emails) - len(kept)
+        if kept != emails:
+            r["emails"] = kept
+    if removed:
+        _log(f"Removed {removed} shared email(s) that appeared across multiple companies (not a real contact)")
+
+
+def _deduplicate():
+    job = J()
+    if not job.results:
+        return
+    seen = set()
+    unique = []
+    for rec in job.results:
+        url_key = (rec.get("page_url") or "").strip().lower()
+        name_key = (rec.get("name") or "").strip().lower()
+        key = url_key or name_key
+        if not key or key not in seen:
+            if key:
+                seen.add(key)
+            unique.append(rec)
+    removed = len(job.results) - len(unique)
+    if removed:
+        _log(f"Removed {removed} duplicate companies (kept {len(unique)} unique)")
+        job.results = unique
+    job.stats["duplicates_removed"] = removed
 
 
 def _save_results(url: str):
@@ -615,6 +771,7 @@ def _compute_stats():
         "with_email": sum(1 for r in results if r.get("emails")),
         "with_phone": sum(1 for r in results if r.get("phones") or r.get("phone")),
         "with_license": sum(1 for r in results if r.get("license")),
+        "duplicates_removed": job.stats.get("duplicates_removed", 0),
         "sources": dict(Counter(
             r.get("website_source") for r in results if r.get("website_source")
         )),

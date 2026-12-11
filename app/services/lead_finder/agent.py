@@ -256,45 +256,146 @@ _MORE_WORDS = {
            "structural contractor", "interior contractor", "home renovation company", "construction firm",
            "building company", "contracting company", "general contracting", "construction group"],
     "sub": ["electrical contractor", "plumbing contractor", "hvac contractor", "roofing contractor", "concrete contractor",
-            "drywall contractor", "painting contractor", "flooring contractor"],
-    "design_build": ["design build contractor", "design and build company", "architecture and construction", "custom home design build"],
+            "drywall contractor", "painting contractor", "flooring contractor", "mechanical contractor",
+            "framing contractor", "masonry contractor", "glazing contractor", "fire protection contractor",
+            "solar contractor", "tile contractor", "finish carpentry contractor", "excavation contractor",
+            "steel contractor", "insulation contractor", "specialty contractor", "trade contractor",
+            "site contractor", "demolition contractor"],
+    "design_build": ["design build contractor", "design and build company", "architecture and construction",
+                     "custom home design build", "design build firm", "integrated design build",
+                     "design build general contractor", "turnkey construction", "full service contractor",
+                     "single source contractor", "design construction company"],
     "cm": ["construction management company", "construction project management", "owner's representative construction",
-           "general contractor"],
+           "general contractor", "construction manager", "program management construction",
+           "construction consulting firm", "project management construction"],
     "developer": ["real estate developer", "property developer", "commercial real estate developer", "residential developer",
-                  "real estate development company"],
-    "home_builder": ["custom home builder", "new home builder", "residential builder", "luxury home builder", "home construction company"],
-    "remodeler": ["remodeling contractor", "kitchen remodeling", "bathroom remodeling", "home renovation", "basement finishing",
-                  "home improvement contractor", "general contractor"],
-    "architect": ["architecture firm", "residential architect", "commercial architect", "architectural design"],
-    "engineer": ["structural engineer", "civil engineering firm", "mep engineering firm", "engineering consultant"],
-    "commercial_contractor": ["commercial construction company", "commercial general contractor", "tenant improvement contractor"],
-    "residential_contractor": ["residential construction company", "home renovation contractor", "residential general contractor"],
-    "adu_builder": ["adu contractor", "accessory dwelling unit builder", "granny flat builder", "garage conversion contractor"],
-    "pool_contractor": ["pool builder", "swimming pool contractor", "pool construction company", "custom pool builder"],
-    "landscape_contractor": ["landscaping company", "landscape design build", "hardscape contractor", "landscape architect"],
-    "outdoor_contractor": ["patio contractor", "deck builder", "pergola builder", "outdoor kitchen contractor", "hardscape contractor"],
-    "architectural_firm": ["architecture firm", "architectural design firm", "commercial architecture firm"],
-    "structural_engineering": ["structural engineering firm", "structural engineer", "structural design consultant"],
-    "interior": ["interior design firm", "interior decorator", "commercial interior design", "residential interior design"],
-    "supplier": ["building materials supplier", "lumber yard", "construction supply", "tile supplier", "plumbing supply",
-                 "electrical supply"],
+                  "real estate development company", "land developer", "mixed use developer",
+                  "multifamily developer", "homebuilder developer"],
+    "home_builder": ["custom home builder", "new home builder", "residential builder", "luxury home builder",
+                     "home construction company", "single family builder", "production home builder",
+                     "semi-custom home builder", "spec home builder", "move-in ready homes",
+                     "new construction homes", "home construction contractor"],
+    "remodeler": ["remodeling contractor", "kitchen remodeling", "bathroom remodeling", "home renovation",
+                  "basement finishing", "home improvement contractor", "general contractor",
+                  "whole home remodel", "room addition contractor", "house renovation company",
+                  "home remodeling company", "renovation company"],
+    "architect": ["architecture firm", "residential architect", "commercial architect", "architectural design",
+                  "architectural studio", "architecture studio", "building designer", "home designer",
+                  "licensed architect", "architecture office", "design architect", "architectural services"],
+    "engineer": ["structural engineer", "civil engineering firm", "mep engineering firm", "engineering consultant",
+                 "engineering company", "structural engineering firm", "civil engineer",
+                 "engineering consulting firm", "mechanical engineering firm", "electrical engineering firm",
+                 "geotechnical engineer", "environmental engineer"],
+    "commercial_contractor": ["commercial construction company", "commercial general contractor",
+                              "tenant improvement contractor", "commercial builder", "office build out contractor",
+                              "commercial renovation contractor", "retail contractor", "industrial contractor",
+                              "warehouse contractor", "commercial remodeling company"],
+    "residential_contractor": ["residential construction company", "home renovation contractor",
+                               "residential general contractor", "residential builder", "house contractor",
+                               "residential remodeling contractor", "custom residential contractor",
+                               "home addition contractor", "residential construction services"],
+    "adu_builder": ["adu contractor", "accessory dwelling unit builder", "granny flat builder",
+                    "garage conversion contractor", "backyard cottage builder", "in-law suite contractor",
+                    "casita builder", "secondary unit contractor", "adu construction company"],
+    "pool_contractor": ["pool builder", "swimming pool contractor", "pool construction company",
+                        "custom pool builder", "pool and spa contractor", "inground pool builder",
+                        "gunite pool contractor", "fiberglass pool installer", "pool remodeling contractor"],
+    "landscape_contractor": ["landscaping company", "landscape design build", "hardscape contractor",
+                              "landscape architect", "landscape design company", "lawn care company",
+                              "outdoor design company", "garden design company", "irrigation contractor",
+                              "landscape construction company"],
+    "outdoor_contractor": ["patio contractor", "deck builder", "pergola builder", "outdoor kitchen contractor",
+                           "hardscape contractor", "fence contractor", "outdoor living contractor",
+                           "patio cover contractor", "gazebo builder", "outdoor structure contractor",
+                           "backyard contractor"],
+    "architectural_firm": ["architecture firm", "architectural design firm", "commercial architecture firm",
+                           "architectural studio", "full service architecture firm",
+                           "architecture and planning firm", "urban design firm", "architectural consulting firm"],
+    "structural_engineering": ["structural engineering firm", "structural engineer", "structural design consultant",
+                               "structural engineering company", "building structural engineer",
+                               "seismic engineering firm", "structural consulting engineer"],
+    "interior": ["interior design firm", "interior decorator", "commercial interior design",
+                 "residential interior design", "interior design company", "interior design studio",
+                 "interior design consultant", "home interior designer", "office interior designer",
+                 "hospitality interior design", "interior architecture firm"],
+    "supplier": ["building materials supplier", "lumber yard", "construction supply", "tile supplier",
+                 "plumbing supply", "electrical supply", "building supply company",
+                 "construction materials company", "wholesale contractor supply",
+                 "flooring supplier", "roofing supplier", "windows and doors supplier"],
 }
 
 
 # Metro-area cities to search when the limit exceeds what one city's queries can cover (~120 results each)
 _NEARBY = {
     "phoenix": ["Scottsdale", "Mesa", "Tempe", "Chandler", "Gilbert", "Glendale", "Peoria", "Surprise", "Avondale", "Goodyear"],
+    "scottsdale": ["Phoenix", "Mesa", "Tempe", "Chandler", "Gilbert", "Glendale", "Peoria", "Fountain Hills"],
     "houston": ["Sugar Land", "Pearland", "Pasadena", "Katy", "The Woodlands", "Baytown", "League City", "Friendswood", "Conroe", "Cypress"],
     "dallas": ["Fort Worth", "Arlington", "Plano", "Irving", "Garland", "Frisco", "McKinney", "Grand Prairie", "Denton", "Carrollton"],
+    "fort worth": ["Dallas", "Arlington", "Mansfield", "Euless", "Bedford", "Hurst", "Keller", "Southlake", "Grapevine"],
     "los angeles": ["Long Beach", "Glendale", "Burbank", "Pasadena", "Torrance", "El Monte", "Downey", "Inglewood", "West Covina", "Pomona"],
+    "san diego": ["Chula Vista", "El Cajon", "Escondido", "Oceanside", "Carlsbad", "Vista", "San Marcos", "Encinitas", "National City"],
+    "san jose": ["Santa Clara", "Sunnyvale", "Fremont", "Oakland", "Hayward", "Milpitas", "Campbell", "Cupertino", "Mountain View"],
+    "san francisco": ["Oakland", "Berkeley", "Daly City", "South San Francisco", "San Mateo", "Fremont", "Richmond", "Walnut Creek"],
     "chicago": ["Aurora", "Joliet", "Naperville", "Rockford", "Elgin", "Evanston", "Schaumburg", "Waukegan", "Cicero", "Bolingbrook"],
     "san antonio": ["New Braunfels", "Schertz", "Converse", "Universal City", "Seguin", "Kyle", "Buda", "San Marcos"],
     "austin": ["Round Rock", "Cedar Park", "Pflugerville", "Georgetown", "Kyle", "Buda", "Leander", "San Marcos"],
     "denver": ["Aurora", "Lakewood", "Thornton", "Arvada", "Westminster", "Pueblo", "Centennial", "Boulder", "Highlands Ranch"],
     "atlanta": ["Marietta", "Roswell", "Sandy Springs", "Johns Creek", "Alpharetta", "Smyrna", "Peachtree City", "Duluth"],
     "miami": ["Fort Lauderdale", "Hialeah", "Hollywood", "Pompano Beach", "Coral Springs", "Pembroke Pines", "Miramar", "Deerfield Beach"],
+    "orlando": ["Kissimmee", "Sanford", "Ocoee", "Apopka", "Winter Park", "Lakeland", "Daytona Beach", "Palm Bay"],
+    "tampa": ["St. Petersburg", "Clearwater", "Brandon", "Largo", "Riverview", "Sarasota", "Bradenton", "Lakeland"],
+    "jacksonville": ["St. Augustine", "Orange Park", "Fernandina Beach", "Palatka", "Daytona Beach"],
     "seattle": ["Bellevue", "Tacoma", "Kirkland", "Redmond", "Renton", "Everett", "Shoreline", "Kent", "Federal Way"],
+    "bellevue": ["Seattle", "Kirkland", "Redmond", "Issaquah", "Bothell", "Renton", "Mercer Island"],
     "las vegas": ["Henderson", "North Las Vegas", "Summerlin", "Boulder City", "Pahrump", "Enterprise"],
+    "henderson": ["Las Vegas", "North Las Vegas", "Boulder City", "Enterprise", "Summerlin"],
+    "portland": ["Beaverton", "Hillsboro", "Gresham", "Lake Oswego", "Tigard", "Tualatin", "Milwaukie", "Vancouver"],
+    "minneapolis": ["St. Paul", "Bloomington", "Plymouth", "Edina", "Burnsville", "Eden Prairie", "Maple Grove", "Coon Rapids"],
+    "kansas city": ["Overland Park", "Olathe", "Lenexa", "Shawnee", "Lee's Summit", "Independence", "Blue Springs"],
+    "columbus": ["Dublin", "Westerville", "Gahanna", "Grove City", "Hilliard", "Worthington", "Delaware", "Newark"],
+    "indianapolis": ["Carmel", "Fishers", "Noblesville", "Greenwood", "Lawrence", "Anderson", "Muncie", "Kokomo"],
+    "charlotte": ["Concord", "Gastonia", "Rock Hill", "Mooresville", "Huntersville", "Kannapolis", "Matthews"],
+    "raleigh": ["Durham", "Cary", "Chapel Hill", "Apex", "Morrisville", "Garner", "Clayton", "Wake Forest"],
+    "nashville": ["Murfreesboro", "Franklin", "Brentwood", "Hendersonville", "Smyrna", "Spring Hill", "Clarksville"],
+    "memphis": ["Germantown", "Collierville", "Bartlett", "Southaven", "Horn Lake", "Olive Branch", "Jackson"],
+    "louisville": ["Jeffersonville", "New Albany", "Clarksville", "Lexington", "Bowling Green", "Elizabethtown"],
+    "richmond": ["Henrico", "Chesterfield", "Colonial Heights", "Hopewell", "Petersburg", "Fredericksburg"],
+    "virginia beach": ["Norfolk", "Chesapeake", "Portsmouth", "Hampton", "Newport News", "Suffolk"],
+    "baltimore": ["Towson", "Columbia", "Dundalk", "Rockville", "Bethesda", "Frederick", "Annapolis"],
+    "philadelphia": ["Camden", "Cherry Hill", "Wilmington", "Chester", "Norristown", "King of Prussia", "Allentown"],
+    "pittsburgh": ["McKeesport", "Bethel Park", "Monroeville", "Cranberry Township", "Murrysville", "New Castle"],
+    "cleveland": ["Akron", "Parma", "Euclid", "Lakewood", "Mentor", "Lorain", "Strongsville", "Medina"],
+    "detroit": ["Dearborn", "Warren", "Sterling Heights", "Troy", "Livonia", "Ann Arbor", "Southfield", "Flint"],
+    "milwaukee": ["Racine", "Kenosha", "Waukesha", "West Allis", "Wauwatosa", "Brookfield", "Madison"],
+    "st. louis": ["Clayton", "Florissant", "Chesterfield", "Belleville", "O'Fallon", "St. Charles", "Kirkwood"],
+    "new orleans": ["Metairie", "Kenner", "Slidell", "Chalmette", "Baton Rouge", "Mandeville", "Covington"],
+    "oklahoma city": ["Norman", "Edmond", "Midwest City", "Moore", "Broken Arrow", "Tulsa", "Lawton"],
+    "tulsa": ["Broken Arrow", "Owasso", "Bixby", "Jenks", "Claremore", "Oklahoma City", "Sapulpa"],
+    "albuquerque": ["Rio Rancho", "Santa Fe", "Farmington", "Las Cruces", "Roswell", "Clovis"],
+    "tucson": ["Marana", "Oro Valley", "Sahuarita", "Green Valley", "Sierra Vista", "Casa Grande"],
+    "salt lake city": ["West Valley City", "Provo", "West Jordan", "Orem", "Sandy", "Ogden", "Layton", "St. George"],
+    "sacramento": ["Elk Grove", "Roseville", "Folsom", "Rancho Cordova", "Citrus Heights", "Stockton", "Modesto"],
+    "fresno": ["Clovis", "Visalia", "Madera", "Tulare", "Hanford", "Bakersfield", "Merced"],
+    "bakersfield": ["Delano", "Ridgecrest", "Tehachapi", "Visalia", "Tulare", "Fresno"],
+    "riverside": ["San Bernardino", "Ontario", "Moreno Valley", "Fontana", "Rialto", "Victorville", "Temecula"],
+    "anaheim": ["Santa Ana", "Irvine", "Garden Grove", "Orange", "Fullerton", "Huntington Beach", "Costa Mesa"],
+    "irvine": ["Anaheim", "Santa Ana", "Costa Mesa", "Newport Beach", "Lake Forest", "Mission Viejo", "Laguna Niguel"],
+    "boise": ["Nampa", "Meridian", "Caldwell", "Twin Falls", "Idaho Falls", "Pocatello"],
+    "spokane": ["Spokane Valley", "Coeur d'Alene", "Post Falls", "Kennewick", "Richland", "Pasco"],
+    "columbia": ["Lexington", "Irmo", "Sumter", "Florence", "Rock Hill", "Greenville", "Spartanburg"],
+    "greenville": ["Spartanburg", "Anderson", "Simpsonville", "Mauldin", "Greer", "Taylors"],
+    "birmingham": ["Hoover", "Vestavia Hills", "Tuscaloosa", "Auburn", "Huntsville", "Montgomery"],
+    "huntsville": ["Decatur", "Madison", "Athens", "Cullman", "Gadsden", "Birmingham"],
+    "little rock": ["North Little Rock", "Conway", "Benton", "Sherwood", "Fayetteville", "Fort Smith"],
+    "omaha": ["Council Bluffs", "Bellevue", "Lincoln", "Papillion", "La Vista", "Fremont"],
+    "wichita": ["Derby", "Andover", "Haysville", "Goddard", "Newton", "Hutchinson"],
+    "el paso": ["Las Cruces", "Juarez", "Sunland Park", "Horizon City", "Socorro", "Anthony"],
+    "corpus christi": ["Rockport", "Victoria", "Laredo", "McAllen", "Edinburg", "Mission"],
+    "lubbock": ["Amarillo", "Midland", "Odessa", "Abilene", "San Angelo"],
+    "new york": ["Newark", "Jersey City", "Yonkers", "Paterson", "Elizabeth", "Bridgeport", "Staten Island", "Brooklyn"],
+    "brooklyn": ["Manhattan", "Queens", "Bronx", "Staten Island", "Newark", "Jersey City", "Yonkers"],
+    "boston": ["Cambridge", "Quincy", "Brockton", "Newton", "Worcester", "Lowell", "Springfield", "Providence"],
+    "washington": ["Arlington", "Alexandria", "Bethesda", "Silver Spring", "Rockville", "Fairfax", "Reston"],
 }
 
 
@@ -997,18 +1098,23 @@ def _follow_enrichment(run: dict) -> None:
 
 
 def _start_queued() -> None:
-    """Fill every free scan slot with the oldest queued runs"""
+    """Fill every free scan slot with the oldest queued runs. Bulk runs don't launch browsers
+    (just email checks + send), so they always start regardless of MAX_PARALLEL_SCANS."""
     _threads[:] = [t for t in _threads if t.is_alive()]
-    free = max(1, config.MAX_PARALLEL_SCANS) - len(_threads)
-    if free <= 0:
-        return
-    for row in _db().table(RUNS).select("*").eq("status", "queued").order("created_at").limit(free).execute().data:
+    free = max(1, config.MAX_PARALLEL_SCANS) - sum(1 for t in _threads if not t.name.endswith("-bulk"))
+    for row in _db().table(RUNS).select("*").eq("status", "queued").order("created_at").execute().data:
+        is_bulk = row.get("mode") == "bulk"
+        if not is_bulk and free <= 0:
+            continue
         claimed = (_db().table(RUNS).update({"status": "running", "updated_at": _now().isoformat()})
                    .eq("id", row["id"]).eq("status", "queued").execute().data)
         if claimed:
-            t = threading.Thread(target=_search, args=(claimed[0],), name=f"agent-search-{row['id']}", daemon=True)
+            tag = "-bulk" if is_bulk else ""
+            t = threading.Thread(target=_search, args=(claimed[0],), name=f"agent-search-{row['id']}{tag}", daemon=True)
             t.start()
             _threads.append(t)
+            if not is_bulk:
+                free -= 1
 
 
 def tick() -> None:

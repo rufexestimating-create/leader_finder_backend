@@ -1271,6 +1271,25 @@ def _same_listing(u1: str, u2: str) -> bool:
     return bool(a) and bool(b) and (a[:max(1, len(a) - 1)] == b[:max(1, len(a) - 1)])
 
 
+def keep_list_filters(current_url: str, next_url: str | None) -> str | None:
+    """Some pagers link to '?p=2' and silently drop the search filters (?region=Texas...).
+    Carry the current page's filters over to the next-page link."""
+    if not next_url:
+        return next_url
+    cur, nxt = urlparse(current_url), urlparse(next_url)
+    if (cur.hostname or "").lower() != (nxt.hostname or "").lower():
+        return next_url
+    cq = parse_qs(cur.query, keep_blank_values=True)
+    nq = parse_qs(nxt.query, keep_blank_values=True)
+    skip = {k.lower() for k in _PAGE_PARAMS + _OFFSET_PARAMS}
+    missing = {k: v for k, v in cq.items() if k not in nq and k.lower() not in skip}
+    if not missing:
+        return next_url
+    merged = dict(missing)
+    merged.update(nq)
+    return urlunparse(nxt._replace(query=urlencode(merged, doseq=True)))
+
+
 def find_next_page(html: str, current_url: str, records_on_page: int = 0) -> tuple[str | None, str]:
     """
     Returns (next_url, how). next_url is None when there is no next page by URL.
@@ -1278,6 +1297,9 @@ def find_next_page(html: str, current_url: str, records_on_page: int = 0) -> tup
     """
     soup = BeautifulSoup(html, "lxml")
     cur_key = current_url.split("#")[0]
+
+    def link(h):
+        return keep_list_filters(current_url, clean_href(h, current_url))
 
     def ok(u):
         return u and u.split("#")[0] != cur_key and _same_listing(current_url, u)
@@ -1287,7 +1309,7 @@ def find_next_page(html: str, current_url: str, records_on_page: int = 0) -> tup
         rel = el.get("rel") or []
         rel = rel if isinstance(rel, list) else str(rel).split()
         if any(str(r).lower() == "next" for r in rel):
-            u = clean_href(el["href"], current_url)
+            u = link(el["href"])
             if ok(u):
                 return u, "rel"
 
@@ -1308,7 +1330,7 @@ def find_next_page(html: str, current_url: str, records_on_page: int = 0) -> tup
         if _disabled(a) or not (word or (symbol and in_box)):
             continue
         href = a.get("href") if a.name == "a" else None
-        u = clean_href(href, current_url) if href else None
+        u = link(href) if href else None
         if ok(u):
             return u, "button"
         if in_box or (word and re.search(r"next\s*(page|results)|page-next|pagination-next|pager-next", txt + " " + label, re.I)):
@@ -1328,7 +1350,7 @@ def find_next_page(html: str, current_url: str, records_on_page: int = 0) -> tup
     for a in soup.find_all(["a", "button"]):
         if _norm_space(a.get_text(" ")) == str(cur_num + 1) and _pagination_box(a):
             href = a.get("href") if a.name == "a" else None
-            u = clean_href(href, current_url) if href else None
+            u = link(href) if href else None
             if ok(u):
                 return u, "number"
             js_pagination = True

@@ -56,7 +56,8 @@ def _is_blocked(html: str) -> bool:
 
 # Signature of the page's links: changes when a new page of companies is shown
 _LINKS_SIG_JS = ("() => { const a = [...document.querySelectorAll('a[href]')].map(x => x.href);"
-                 " return a.length + '|' + a.slice(-40).join('|'); }")
+                 " let s = 0; for (const h of a) s += h.length;"
+                 " return a.length + '|' + s + '|' + a.slice(0, 40).join('|') + '|' + a.slice(-20).join('|'); }")
 
 # Find the control that shows the next companies and mark it with data-hm-next="1"
 _CLICK_NEXT_JS = r"""(n) => {

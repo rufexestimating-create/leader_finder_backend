@@ -13,7 +13,7 @@ from bs4 import BeautifulSoup
 
 import config
 import smart_directory
-from website_crawler import decode_cloudflare_email, clean_emails
+from website_crawler import decode_cloudflare_email, clean_emails, dedupe_emails
 
 US_STATES = {
     "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA",
@@ -380,7 +380,8 @@ def extract_constructionusa_profile(html: str) -> dict:
         if key == "website" and a and a["href"].strip().startswith("http"):
             out["website"] = a["href"].strip()
         elif key == "email" and a:
-            out["email"] = a["href"].removeprefix("mailto:").split("?")[0].strip() or a.get_text(strip=True)
+            out["email"] = (a["href"].removeprefix("mailto:").split("?")[0].strip()
+                            or a.get_text(strip=True)).lower()
         elif key == "phone":
             out["phone"] = (a or body).get_text(" ", strip=True).removeprefix("Phone").strip()
         elif key == "address":
@@ -472,8 +473,9 @@ def extract_all(html: str, page_url: str, fast: bool = False, name_hint: str = "
 
     # Emails on directory profile
     emails = extract_emails(soup, text)
-    if json_ld.get("email") and json_ld["email"] not in emails:
+    if json_ld.get("email"):
         emails.append(json_ld["email"])
+    emails = dedupe_emails(emails)
 
     # Drop the directory's own emails (e.g. info@nthba.com in every footer). Compare the
     # registrable domain: business.tacomachamber.org -> tacomachamber.org

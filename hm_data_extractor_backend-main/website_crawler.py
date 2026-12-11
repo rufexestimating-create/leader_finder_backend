@@ -39,6 +39,21 @@ def decode_cloudflare_email(cf_hex: str) -> str:
         return ""
 
 
+def dedupe_emails(emails: list[str]) -> list[str]:
+    """Case-insensitively dedupe while keeping the first-seen spelling and order.
+    Different stages (directory profile page, external website crawl) can turn up
+    the same address in different letter-casing; a plain string dedupe misses that
+    and the same mailbox ends up listed twice."""
+    seen = set()
+    out = []
+    for e in emails:
+        key = (e or "").strip().lower()
+        if key and key not in seen:
+            seen.add(key)
+            out.append(e.strip())
+    return out
+
+
 def clean_emails(raw_emails: list[str]) -> list[str]:
     """Deduplicate and clean email list, filtering out assets and generic template emails."""
     valid = []
@@ -122,14 +137,21 @@ def find_contact_links(soup: BeautifulSoup, base_url: str) -> list[str]:
     return sorted(scored, key=lambda u: -scored[u])[:3]
 
 
+MAX_EMAILS_PER_COMPANY = 3
+
+
 def rank_emails(emails: list[str], website: str) -> list[str]:
-    """Emails on the business's own domain first; drop website-builder/system emails."""
+    """The business's own-domain emails, best first. Keeps the output tight:
+    when the site shows its own-domain email(s) we return only those (the stray
+    gmail/vendor addresses alongside them are almost always noise); otherwise we
+    return the remaining addresses. Capped so one cell never fills with addresses."""
     site = _host(website)
     platform = ("wix.com", "squarespace.com", "godaddy.com", "weebly.com", "sentry",
                 "duda.co", "mysite.com", "email.com", "test.com")
     keep = [e for e in emails if not any(p in e.split("@")[-1] for p in platform)]
     own = [e for e in keep if site and e.split("@")[-1].removeprefix("www.").endswith(site)]
-    return own + [e for e in keep if e not in own]
+    chosen = own if own else keep
+    return chosen[:MAX_EMAILS_PER_COMPANY]
 
 
 _HEADERS = {
@@ -278,7 +300,7 @@ async def enrich_records_with_websites(
                         session, website, limited_browser if browser_fetch else None)
                     if res["emails"]:
                         existing = record.get("emails", [])
-                        record["emails"] = list(dict.fromkeys(res["emails"] + existing))
+                        record["emails"] = dedupe_emails(res["emails"] + existing)[:MAX_EMAILS_PER_COMPANY]
                     record["contact_page"] = res["contact_page"]
                     record["website_status"] = res["status"]
                 except Exception:
